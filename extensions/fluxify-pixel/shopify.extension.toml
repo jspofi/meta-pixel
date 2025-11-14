@@ -1,0 +1,14 @@
+api_version = "2024-01"
+
+[[extensions]]
+type = "theme"
+name = "Fluxify Labs: Facebook Pixel"
+handle = "fluxify-pixel"
+
+[extensions.settings]
+[[extensions.settings.fields]]
+id = "enabled"
+name = "Enable Pixel Tracking"
+type = "boolean"
+default = true
+info = "Enable or disable Facebook Pixel tracking on your store"

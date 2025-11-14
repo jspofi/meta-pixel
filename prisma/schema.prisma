@@ -1,0 +1,254 @@
+// Fluxify Labs: Facebook Pixel & Feed - Database Schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Shopify store information
+model Shop {
+  id                    String                @id @default(cuid())
+  shopDomain            String                @unique
+  accessToken           String                // Encrypted Shopify access token
+  scope                 String
+  isActive              Boolean               @default(true)
+  installedAt           DateTime              @default(now())
+  uninstalledAt         DateTime?
+
+  // Relations
+  facebookConnection    FacebookConnection?
+  pixels                Pixel[]
+  settings              Settings?
+  utmData               UTMData[]
+  eventLogs             EventLog[]
+
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  @@index([shopDomain])
+  @@index([isActive])
+}
+
+// Facebook Business Manager connection details
+model FacebookConnection {
+  id                    String                @id @default(cuid())
+  shopId                String                @unique
+  shop                  Shop                  @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  // Facebook OAuth
+  facebookUserId        String
+  accessToken           String                // Encrypted long-lived user access token
+  tokenExpiresAt        DateTime?
+
+  // Business Manager details
+  businessId            String?
+  businessName          String?
+
+  // Selected defaults
+  defaultAdAccountId    String?
+  defaultCatalogId      String?
+
+  isConnected           Boolean               @default(true)
+  lastSyncAt            DateTime?
+
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  @@index([shopId])
+  @@index([facebookUserId])
+}
+
+// Meta Pixel configurations (supports multiple pixels per shop)
+model Pixel {
+  id                    String                @id @default(cuid())
+  shopId                String
+  shop                  Shop                  @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  // Pixel details
+  pixelId               String
+  pixelName             String
+  adAccountId           String?
+
+  // Configuration
+  isActive              Boolean               @default(true)
+  isPrimary             Boolean               @default(false) // Primary pixel for the shop
+
+  // Event configuration (which events to track for this pixel)
+  trackPageView         Boolean               @default(true)
+  trackViewContent      Boolean               @default(true)
+  trackAddToCart        Boolean               @default(true)
+  trackInitiateCheckout Boolean               @default(true)
+  trackPurchase         Boolean               @default(true)
+  trackLead             Boolean               @default(false)
+  trackCompleteReg      Boolean               @default(false)
+
+  // Server-side tracking (CAPI)
+  enableCAPI            Boolean               @default(true)
+  capiAccessToken       String?               // Encrypted CAPI access token
+
+  // Test mode
+  testEventCode         String?               // For Facebook Test Events
+
+  // Stats
+  lastEventAt           DateTime?
+  totalEventsSent       Int                   @default(0)
+
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  @@unique([shopId, pixelId])
+  @@index([shopId])
+  @@index([pixelId])
+  @@index([isActive])
+}
+
+// App-wide settings per shop
+model Settings {
+  id                    String                @id @default(cuid())
+  shopId                String                @unique
+  shop                  Shop                  @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  // Onboarding
+  hasCompletedOnboarding Boolean              @default(false)
+  onboardingStep        Int                   @default(0)
+
+  // Tracking preferences
+  enableBrowserTracking Boolean               @default(true)
+  enableServerTracking  Boolean               @default(true)
+
+  // UTM tracking
+  enableUTMTracking     Boolean               @default(true)
+  utmCookieDays         Int                   @default(30)
+
+  // Privacy & compliance
+  respectDNT            Boolean               @default(false) // Do Not Track
+  enableGDPRMode        Boolean               @default(false)
+  anonymizeIP           Boolean               @default(false)
+
+  // Advanced matching
+  enableAdvancedMatching Boolean              @default(true)
+  hashPII               Boolean               @default(true) // Always hash PII before sending
+
+  // Product feed
+  enableProductFeed     Boolean               @default(false)
+  feedLanguage          String                @default("en")
+  feedCurrency          String                @default("USD")
+
+  // Notifications
+  notifyOnErrors        Boolean               @default(true)
+  notificationEmail     String?
+
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  @@index([shopId])
+}
+
+// UTM parameter tracking
+model UTMData {
+  id                    String                @id @default(cuid())
+  shopId                String
+  shop                  Shop                  @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  // Session identification
+  sessionId             String                @unique
+  customerId            String?               // Shopify customer ID if available
+  orderId               String?               // Shopify order ID if converted
+
+  // UTM parameters
+  utmSource             String?
+  utmMedium             String?
+  utmCampaign           String?
+  utmContent            String?
+  utmTerm               String?
+
+  // Additional tracking
+  referrer              String?
+  landingPage           String?
+  ipAddress             String?
+  userAgent             String?
+
+  // Conversion tracking
+  hasConverted          Boolean               @default(false)
+  conversionValue       Float?
+  conversionCurrency    String?
+  convertedAt           DateTime?
+
+  firstSeenAt           DateTime              @default(now())
+  lastSeenAt            DateTime              @default(now())
+
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  @@index([shopId])
+  @@index([sessionId])
+  @@index([customerId])
+  @@index([orderId])
+  @@index([utmSource, utmMedium, utmCampaign])
+  @@index([hasConverted])
+}
+
+// Event log for auditing and debugging
+model EventLog {
+  id                    String                @id @default(cuid())
+  shopId                String
+  shop                  Shop                  @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  // Event details
+  eventName             String                // PageView, Purchase, etc.
+  eventId               String                // For deduplication
+  pixelId               String?
+
+  // Event source
+  source                String                // 'browser' or 'server'
+
+  // Event data (JSON)
+  eventData             Json?
+  userData              Json?                 // Hashed user data
+  customData            Json?
+
+  // Status
+  status                String                @default("pending") // pending, sent, failed
+  statusMessage         String?
+  sentAt                DateTime?
+
+  // Facebook response
+  facebookEventId       String?               // FB's event ID from response
+  facebookResponse      Json?
+
+  // Context
+  orderId               String?
+  customerId            String?
+  sessionId             String?
+
+  createdAt             DateTime              @default(now())
+
+  @@index([shopId])
+  @@index([eventId])
+  @@index([eventName])
+  @@index([status])
+  @@index([pixelId])
+  @@index([createdAt])
+  @@index([orderId])
+}
+
+// Session storage for Shopify app
+model Session {
+  id                    String                @id
+  shop                  String
+  state                 String
+  isOnline              Boolean               @default(false)
+  scope                 String?
+  expires               DateTime?
+  accessToken           String
+  userId                String?
+
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  @@index([shop])
+}

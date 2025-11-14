@@ -1,0 +1,62 @@
+{% comment %}
+  Fluxify Labs: Facebook Pixel & CAPI
+  Theme App Extension - Pixel Embed Block
+
+  This block injects the Meta Pixel tracking code into the theme
+{% endcomment %}
+
+{% if block.settings.enabled %}
+  {%- comment -%} Fetch pixel configuration from app proxy or metafields {%- endcomment -%}
+
+  {%- comment -%}
+    In production, you would fetch pixel IDs from app metafields
+    For now, we'll use a simple configuration approach
+  {%- endcomment -%}
+
+  {%- assign pixel_ids = shop.metafields.fluxify.pixel_ids | default: "" -%}
+  {%- assign api_endpoint = shop.metafields.fluxify.api_endpoint | default: "/api/events/track" -%}
+
+  <script>
+    // Configuration for Fluxify Pixel
+    window.FluxifyConfig = {
+      pixelIds: {{ pixel_ids | split: ',' | json }},
+      apiEndpoint: '{{ api_endpoint }}',
+      shopDomain: '{{ shop.permanent_domain }}',
+      currency: '{{ cart.currency.iso_code }}',
+    };
+  </script>
+
+  {%- comment -%} Load the tracking script {%- endcomment -%}
+  {{ 'fluxify-pixel.js' | asset_url | script_tag }}
+
+  {%- comment -%} Optional: Add noscript fallback for Facebook Pixel {%- endcomment -%}
+  {% if pixel_ids != blank %}
+    {% assign pixel_array = pixel_ids | split: ',' %}
+    {% for pixel_id in pixel_array %}
+      <noscript>
+        <img
+          height="1"
+          width="1"
+          style="display:none"
+          src="https://www.facebook.com/tr?id={{ pixel_id | strip }}&ev=PageView&noscript=1"
+        />
+      </noscript>
+    {% endfor %}
+  {% endif %}
+{% endif %}
+
+{% schema %}
+{
+  "name": "Fluxify Facebook Pixel",
+  "target": "head",
+  "settings": [
+    {
+      "type": "checkbox",
+      "id": "enabled",
+      "label": "Enable Pixel Tracking",
+      "default": true,
+      "info": "Enable or disable Facebook Pixel tracking on your store"
+    }
+  ]
+}
+{% endschema %}
